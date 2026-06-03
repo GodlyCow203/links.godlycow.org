@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Windows PowerShell</title>
+  <style>
+    * { box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1a1a1a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Consolas', 'Courier New', monospace;
+    }
+
+    .ps-window {
+      position: absolute;
+      top: 60px;
+      left: 80px;
+      width: 900px;
+      height: 560px;
+      min-width: 340px;
+      min-height: 200px;
+      display: flex;
+      flex-direction: column;
+      background: #0c0c0c;
+      border: 1px solid #3d3d3d;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.7);
+    }
+
+    .titlebar {
+      height: 32px;
+      background: #1f1f1f;
+      display: flex;
+      align-items: center;
+      padding: 0 0 0 10px;
+      flex-shrink: 0;
+      cursor: move;
+      user-select: none; }
+
+    .titlebar-text {
+      color: #cccccc;
+      font-size: 12px;
+      font-family: 'Segoe UI', sans-serif;
+      flex: 1;
+      pointer-events: none;
+    }
+
+    .titlebar-buttons {
+      display: flex;
+      height: 32px; }
+
+    .tb-btn {
+      width: 46px; height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: #cccccc;
+      font-size: 11px;
+      font-family: 'Segoe UI', sans-serif;
+      transition: background 0.1s;
+      user-select: none;
+    }
+
+    .tb-btn:hover {
+      background: #3a3a3a;
+    }
+
+    .tb-btn.close {
+      color: #555;
+      cursor: not-allowed;
+    }
+
+    .tb-btn.close:hover {
+      background: transparent;
+      color: #555;
+    }
+
+    .terminal {
+      flex: 1;
+      background: #0c0c0c;
+      color: #cccccc;
+      font-size: 14px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .output {
+      flex: 1;
+      overflow-y: auto;
+      padding: 2px 4px 0 4px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      scrollbar-width: thin;
+      scrollbar-color: #444 #0c0c0c;
+    }
+
+    .output::-webkit-scrollbar {
+      width: 8px;
+    }
+    .output::-webkit-scrollbar-track {
+      background: #0c0c0c;
+    }
+    .output::-webkit-scrollbar-thumb {
+      background: #444;
+    }
+
+    .line {
+      line-height: 1.3;
+      min-height: 1.3em;
+      font-size: 14px;
+    }
+    .input-row {
+      display: flex;
+      align-items: center;
+      padding: 0 4px;
+      flex-shrink: 0;
+    }
+    .prompt-text {
+      color: #cccccc;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-size: 14px;
+      line-height: 1.3;
+    }
+
+    .cmd-input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #cccccc;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 14px;
+      flex: 1;
+      caret-color: #cccccc;
+      /* dont touch this */
+      padding: 0;
+      line-height: 1.3;
+    }
+    .resize-handle {
+      position: absolute;
+      z-index: 10;
+    }
+    .resize-n  {
+      top: 0; left: 8px;right: 8px; height: 4px; cursor: n-resize;
+    } .resize-s  {
+        bottom: 0; left: 8px; right: 8px; height: 4px; cursor: s-resize;
+      }
+    .resize-w  {
+      left: 0; top: 8px; bottom: 8px;width: 4px;  cursor: w-resize;
+    }
+    .resize-e  {
+      right: 0;top: 8px;  bottom: 8px;width: 4px; cursor: e-resize;
+    }
+    .resize-nw {
+      top: 0; left: 0;width: 10px; height: 10px; cursor: nw-resize;
+    } .resize-ne {
+        top: 0;right: 0; width: 10px; height: 10px; cursor: ne-resize;
+      }
+    .resize-sw {
+      bottom: 0; left: 0;
+      width: 10px;  height: 10px; cursor: sw-resize;
+    }
+
+    .resize-se {
+      bottom: 0; right: 0;  width: 10px;  height: 10px; cursor: se-resize;
+    }
+    .c-yellow {
+      color: #eadc96;
+    }
+    .c-cyan { color: #61d6d6;
+    }
+    .c-green{
+      color: #16c60c;
+    } .c-red  {
+        color: #e74856;
+      }
+    .c-gray{
+      color: #767676;
+    } .c-white{
+        color: #f2f2f2;
+      }
+    .c-default {
+      color: #cccccc;
+    }
+  </style>   <base target="_blank">
+</head>
+<body>
+
+<div class="ps-window" id="psWindow">
+  <div class="resize-handle resize-n" data-dir="n"></div>
+  <div class="resize-handle resize-s" data-dir="s"></div>
+  <div class="resize-handle resize-w"  data-dir="w"></div>
+  <div class="resize-handle resize-e" data-dir="e"></div>
+  <div class="resize-handle resize-nw" data-dir="nw"></div>
+  <div class="resize-handle resize-ne"  data-dir="ne"></div>
+  <div class="resize-handle resize-sw" data-dir="sw"></div>
+  <div class="resize-handle resize-se" data-dir="se"></div>
+
+  <div class="titlebar" id="titlebar">
+
+    <span class="titlebar-text">Windows PowerShell</span>
+    <div class="titlebar-buttons">
+      <div class="tb-btn" id="btnMinimize">&#x2012;</div>
+      <div class="tb-btn" id="btnMaximize">&#x2610;</div>
+      <div class="tb-btn close" title="Cannot close">&#x2715;</div>
+    </div>
+  </div>
+
+  <div class="terminal" id="terminal">
+    <div class="output" id="output"></div>
+    <div class="input-row">
+      <span class="prompt-text">PS C:\WINDOWS\system32&gt;&nbsp;</span>
+      <input class="cmd-input" id="cmdInput" type="text" autocomplete="off" spellcheck="false" autofocus />
+    </div>
+  </div>
+</div>
+<script>
+  var psWindow = document.getElementById('psWindow');
+  var titlebar  = document.getElementById('titlebar');
+  var output  = document.getElementById('output');
+  var cmdInput  = document.getElementById('cmdInput');
+
+  var btnMinimize = document.getElementById('btnMinimize');
+  var btnMaximize = document.getElementById('btnMaximize');
+
+  var isMaximized = false;
+  var preMaxRect  = {};
+
+  var cmdHistory = [];
+  var histIdx = -1;
+
+  var links = { // all the urls
+    modrinth: {
+      url: 'https://modrinth.com/user/_GodlyCow',label: 'Modrinth Profile'
+    },
+    spigot:{
+      url: 'https://www.spigotmc.org/members/mia20.2310471/', label: 'SpigotMC Profile'
+    },
+    curseforge:{
+      url: 'https://www.curseforge.com/members/_godlycow/projects', label: 'CurseForge Profile' }
+    ,
+    hangar: {
+      url: 'https://hangar.papermc.io/GodlyCow',label: 'Hangar (PaperMC)'
+    },
+    github: {
+      url: 'https://github.com/GodlyCow203', label: 'GitHub Repositories'
+    },
+    discord:{
+      url: 'https://discord.gg/sV9zqD4KQh', label: 'Discord Server'
+    },
+    bstats: {
+      url: 'https://bstats.org/author/GodlyCow', label: 'bStats Analytics'
+    },
+    docs:{
+      url: 'https://wiki.godlycow.org/',label: 'Wiki'
+    }
+  };
+  var tabCandidates = [ 'Get-Help Invoke-WebRequest',
+    'Invoke-WebRequest',
+    'iwr',
+    'ls',
+    'dir',
+    'cls',
+    'clear',
+    'help'
+  ].concat(Object.keys(links).map(function(k) {
+    return 'Invoke-WebRequest "' + k + '"';
+  }));
+
+  function esc(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function addLine(html, cls) {
+    var d = document.createElement('div');
+    d.className = 'line' + (cls ? ' ' + cls : '');
+    d.innerHTML = html;
+    output.appendChild(d);
+    output.scrollTop = output.scrollHeight;
+    // this broke once :(
+  }
+  function addText(text, cls) {
+    addLine(esc(text), cls); }
+
+  function blank() {
+    addLine('');
+  }
+
+  function echoCmd(text) {
+    addLine(
+            '<span class="c-default">PS C:\\WINDOWS\\system32&gt;&nbsp;</span>' +
+            '<span class="c-white">' + esc(text) + '</span>'
+    );
+  }
+
+  function boot() {
+    addText('Windows PowerShell', 'c-white');
+    addText('Copyright (C) Microsoft Corporation. All rights reserved.', 'c-default');
+    blank();
+    addText('Loading personal and system profiles took 506ms.', 'c-default');
+    addText('PS C:\\WINDOWS\\system32>', 'c-default');
+    blank();
+    addText("Type 'help' or 'Get-Help Invoke-WebRequest' to see available commands.", 'c-gray');
+    blank();
+  }
+
+  function cmdHelp() {
+    blank();
+    addText('NAME', 'c-yellow');
+    addText('    Invoke-WebRequest', 'c-white');
+    blank();
+    addText('ALIASES', 'c-yellow');
+    addText('    iwr', 'c-white');
+    blank();
+    addText('SYNOPSIS', 'c-yellow');
+    addText('    Opens a GodlyCow link in your browser.', 'c-default');
+    blank();
+    addText('SYNTAX', 'c-yellow');
+    addText('    Invoke-WebRequest [-Uri] <string>', 'c-white');
+    addText('    iwr <string>', 'c-white');
+    blank();
+    addText('PARAMETERS', 'c-yellow');
+    addText('    -Uri <string>', 'c-white');
+    addText('        Accepted alias values:', 'c-gray');
+    blank();
+
+    Object.keys(links).forEach(function(k) {
+      var padded = (k + '            ').slice(0, 12);
+      addLine(
+              '        <span class="c-cyan">' + esc(padded) + '</span>' +
+              '<span class="c-gray">  ' + esc(links[k].label) + '</span>'
+      );
+    });
+    blank();
+    addText('EXAMPLES', 'c-yellow');
+    addText('    PS> Invoke-WebRequest "github"', 'c-white');
+    addText('    PS> iwr "discord"', 'c-white');
+    blank();
+    addText('OTHER COMMANDS', 'c-yellow');
+    addText('    ls / dir      List all available link aliases', 'c-default');
+    addText('    cls / clear   Clear terminal output', 'c-default');
+    blank();
+  }
+
+  function cmdDir() {
+    blank();
+    addLine('    <span class="c-default">Directory: GodlyCow\\Links</span>');
+    blank();
+    addLine('<span class="c-cyan">Mode                 LastWriteTime         Length Name</span>');
+    addLine('<span class="c-gray">----                 -------------         ------ ----</span>');
+
+    Object.keys(links).forEach(function(k) {
+      addLine(
+              '<span class="c-gray">d----        5/31/2026  12:00 AM           </span>' +
+              '<span class="c-white">' + esc(k) + '</span>'
+      );
+    });
+
+    blank();
+  }
+
+  function cmdInvoke(args) {
+    var raw = args.join(' ').trim().replace(/^["']|["']$/g, '').toLowerCase();
+
+    blank();
+
+    if (!raw) {
+      addLine('<span class="c-red">Invoke-WebRequest : Missing the -Uri parameter.</span>');
+      addText('Usage: Invoke-WebRequest "github"   or   iwr "github"', 'c-gray');
+      blank();
+      return;
+    }
+    var entry = links[raw];
+
+    if (!entry) {
+      addLine('<span class="c-red">Invoke-WebRequest : Unrecognized alias \'' + esc(raw) + '\'.</span>');
+      addText("Run 'help' to see valid aliases.", 'c-gray');
+      blank();
+      return;
+    }
+
+    addText('StatusCode        : 200', 'c-default');
+    addText('StatusDescription : OK', 'c-default');
+    addText('Target            : ' + entry.label, 'c-default');
+    addLine('Uri               : <span class="c-cyan">' + esc(entry.url) + '</span>');
+    blank();
+    addLine('<span class="c-green">Opening ' + esc(entry.label) + '...</span>');
+    blank();
+
+    setTimeout(function() {
+      window.open(entry.url, '_blank');
+    }, 250);
+  }
+
+  function run(raw) {
+    var trimmed = raw.trim();
+    if (!trimmed) return;
+
+    echoCmd(trimmed);
+
+    var parts = trimmed.split(/\s+/);
+    var cmd   = parts[0].toLowerCase();
+    var args  = parts.slice(1);
+
+    if (cmd === 'get-help' || cmd === 'help') {
+      cmdHelp();
+    } else if (cmd === 'ls' || cmd === 'dir') {
+      cmdDir();
+    } else if (cmd === 'cls' || cmd === 'clear') {
+      output.innerHTML = '';
+    } else if (cmd === 'invoke-webrequest' || cmd === 'iwr') {
+      cmdInvoke(args);
+
+    } else if (cmd === 'exit') {
+      blank();
+      addLine('<span class="c-red">Access Denied: This session cannot be terminated.</span>');
+      blank();
+    } else {
+      blank();
+      addLine(
+              '<span class="c-red">' + esc(parts[0]) +
+              ' : The term \'' + esc(parts[0]) + '\' is not recognized as the name of a cmdlet.</span>'
+      );
+      addText("Type 'help' for available commands.", 'c-gray');
+      blank();
+    }
+  }
+  cmdInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+      var val = cmdInput.value;
+      if (val.trim()) {
+        cmdHistory.unshift(val);
+        histIdx = -1;
+      }
+      run(val);
+      cmdInput.value = '';
+      // FIXME
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (histIdx < cmdHistory.length - 1) {
+        histIdx++;
+        cmdInput.value = cmdHistory[histIdx];
+      }
+
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault(); if (histIdx > 0) {
+        histIdx--;
+        cmdInput.value = cmdHistory[histIdx];
+      } else {
+        histIdx = -1;
+        cmdInput.value = '';
+      }
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      var val = cmdInput.value.toLowerCase();
+      var match = tabCandidates.find(function(c) {
+        return c.toLowerCase().startsWith(val);
+      });
+
+      if (match) cmdInput.value = match;
+    }
+  });
+
+  document.getElementById('terminal').addEventListener('click', function() {
+    cmdInput.focus();
+  });
+
+  /* works somehow */
+  function toggleMaximize() {
+    if (isMaximized) {
+
+      isMaximized = false;
+
+      psWindow.style.top  = preMaxRect.top + 'px';
+      psWindow.style.left= preMaxRect.left+ 'px';
+      psWindow.style.width = preMaxRect.width + 'px';
+      psWindow.style.height = preMaxRect.height + 'px';
+      psWindow.style.borderRadius = '8px';
+
+      btnMaximize.innerHTML = '&#x2610;';
+    } else {
+      isMaximized = true; preMaxRect = {
+        top: psWindow.offsetTop,
+        left:psWindow.offsetLeft,
+        width:psWindow.offsetWidth,
+        height: psWindow.offsetHeight
+      };
+
+      psWindow.style.to = '0';
+      psWindow.style.left = '0';
+      psWindow.style.width = '100%';
+      psWindow.style.height = '100%';
+      psWindow.style.borderRadius = '0';
+      btnMaximize.innerHTML= '&#x2752;';
+    }
+  }
+
+  btnMinimize.addEventListener('click', function(e) {
+    e.stopPropagation();
+  });
+
+  btnMaximize.addEventListener('click', function(e) {
+    e.stopPropagation();
+    toggleMaximize();
+  });
+  titlebar.addEventListener('dblclick', function() {
+    toggleMaximize();
+  });
+
+  (function() { var dragging = false;
+    var startX, startY, origLeft, origTop;
+
+    titlebar.addEventListener('mousedown', function(e) {
+      if (e.target.closest('.titlebar-buttons')) return;
+      if (isMaximized) return;
+      dragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      origLeft = psWindow.offsetLeft;
+      origTop = psWindow.offsetTop;
+      e.preventDefault();
+
+    });
+
+    document.addEventListener('mousemove', function(e) {
+      if (!dragging) return;
+      psWindow.style.left = Math.max(0, origLeft + (e.clientX - startX)) + 'px';
+      psWindow.style.top = Math.max(
+              0, origTop + (e.clientY - startY)) + 'px';
+    });
+
+    document.addEventListener('mouseup', function() {
+      dragging = false;
+    });
+  })();
+
+  (function() {
+    var resizing = false;
+    var dir, startX, startY, origLeft, origTop, origW, origH;
+    var minW = 340;
+    var minH = 200;
+
+    document.querySelectorAll('.resize-handle').forEach(function(handle) {
+      handle.addEventListener('mousedown', function(e) {
+        if (isMaximized) return;
+        resizing = true;
+        dir= handle.dataset.dir; startX   = e.clientX;
+        startY = e.clientY;
+        origLeft = psWindow.offsetLeft;
+        origTop = psWindow.offsetTop;
+
+        origW = psWindow.offsetWidth;
+        origH = psWindow.offsetHeight;
+        e.preventDefault();
+        e.stopPropagation();
+      });
+    });
+    document.addEventListener('mousemove', function(e) {
+      if (!resizing) return;
+
+      var dx = e.clientX- startX;
+      var dy = e.clientY - startY;
+      var newLeft = origLeft;
+      var newTop = origTop;
+
+      var newW = origW;
+      var newH = origH;
+
+      if (dir.includes('e')) newW =Math.max(minW, origW + dx);
+      if (dir.includes('s')) newH = Math.max(minH, origH + dy);
+
+      if (dir.includes('w')) {
+        newW    = Math.max(minW, origW - dx);
+        newLeft = origLeft + (origW - newW);
+      }
+
+      if (dir.includes('n')) {
+        newH   = Math.max(minH, origH - dy);
+        newTop = origTop + (origH - newH);
+      }
+
+      psWindow.style.left = newLeft + 'px';
+      psWindow.style.top= newTop + 'px';
+
+      psWindow.style.width = newW  + 'px';
+      psWindow.style.height = newH + 'px';
+    });
+    document.addEventListener('mouseup', function() {
+      resizing = false;
+    });
+  })();
+
+  boot();
+  cmdInput.focus();
+</script> </body>
+</html>
